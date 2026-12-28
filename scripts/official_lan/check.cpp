@@ -1,5 +1,6 @@
 // Runs in the dedicated game directory with the same private assembly manifest.
-// Only checks the OS bindings. Does not load the game or the netplay DLL.
+// The distributed checker only tests API bindings. The separate build-time
+// smoke test loads the pinned release DLL into its own disposable process.
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <winhttp.h>
@@ -30,6 +31,16 @@ static bool check_api(const char *dll, const char *symbol) {
 
 extern "C" void WINAPI start() {
     SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOOPENFILEERRORBOX);
+#ifdef TEST_OFFICIAL_DLL
+    // No static WinHTTP imports here. Observe what the loader selected when
+    // satisfying the dependencies of the original, dynamically loaded DLL.
+    static WCHAR dll[MAX_PATH];
+    DWORD n = GetFullPathNameW(L"..\\Official\\HiganRTool.dll", MAX_PATH, dll, nullptr);
+    if (!n || n >= MAX_PATH || !LoadLibraryW(dll)) {
+        print("Could not load the original DLL.\\r\\n");
+        ExitProcess(5);
+    }
+#endif
     bool ok = true;
     // Check the binding before calling the offline API.
     static WCHAR actual[MAX_PATH], expected[MAX_PATH];
@@ -40,12 +51,16 @@ extern "C" void WINAPI start() {
         print("Private LAN assembly inactive. Check the Game directory and manifests.\r\n");
         ExitProcess(2);
     }
+#ifdef TEST_OFFICIAL_DLL
+    print("Official v1.3.1 DLL loaded with the private LAN assembly.\r\n");
+#else
     if (WinHttpOpen(nullptr, WINHTTP_ACCESS_TYPE_NO_PROXY, nullptr, nullptr, 0) ||
         GetLastError() != ERROR_NOT_SUPPORTED ||
         WinHttpWebSocketQueryCloseStatus(nullptr, nullptr, nullptr, 0, nullptr) != ERROR_NOT_SUPPORTED) {
         print("Unexpected HTTP provider.\r\n");
         ExitProcess(3);
     }
+#endif
     // Generated from the two pinned official files at package time.
     #include "imports.inc"
     if (!ok) {

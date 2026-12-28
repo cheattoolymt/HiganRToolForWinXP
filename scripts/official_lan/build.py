@@ -69,6 +69,17 @@ def build(work, dest, symbols):
                     "/def:offline.def", "/implib:offline.lib", f"/out:{lib}"], cwd=work, check=True)
     subprocess.run([*common, str(HERE / "check.cpp"), *link, "winhttp.lib",
                     "/entry:start", f"/out:{check}"], cwd=work, check=True)
+    # Keep the game-free dynamic load test and all files it creates outside the ZIP.
+    fixture = work / "test"
+    shutil.copytree(game, fixture / "Game")
+    shutil.copytree(dest / "Official", fixture / "Official")
+    smoke = fixture / "Game" / "Load-Test.exe"
+    shutil.copyfile(HERE / "game.manifest", smoke.with_suffix(".exe.manifest"))
+    subprocess.run([*common, "/DTEST_OFFICIAL_DLL", str(HERE / "check.cpp"), *link,
+                    "/entry:start", f"/out:{smoke}"], cwd=work, check=True)
+    if any(dll == "winhttp.dll" for dll, _ in imports(smoke)):
+        raise ValueError("Test host must not preload WinHTTP")
+    subprocess.run([str(smoke)], cwd=smoke.parent, check=True, timeout=30)
     with pefile.PE(str(lib)) as pe:
         names = sorted(s.name.decode() for s in pe.DIRECTORY_ENTRY_EXPORT.symbols)
         if names != http or pe.OPTIONAL_HEADER.AddressOfEntryPoint or hasattr(pe, "DIRECTORY_ENTRY_TLS"):
