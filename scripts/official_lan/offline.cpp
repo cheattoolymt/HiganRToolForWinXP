@@ -1,0 +1,30 @@
+// Private x86 SxS component for the LAN-only game copy. No entry point,
+// forwarding, networking, cookies, callbacks or access to caller buffers.
+#define WIN32_LEAN_AND_MEAN
+#define _WINHTTP_INTERNAL_
+#include <windows.h>
+#include <winhttp.h>
+
+extern "C" {
+#define OFFLINE(type, name, ...) \
+    type WINAPI name(__VA_ARGS__) { SetLastError(ERROR_NOT_SUPPORTED); return 0; }
+OFFLINE(HINTERNET, WinHttpOpen, LPCWSTR, DWORD, LPCWSTR, LPCWSTR, DWORD)
+OFFLINE(HINTERNET, WinHttpConnect, HINTERNET, LPCWSTR, INTERNET_PORT, DWORD)
+OFFLINE(HINTERNET, WinHttpOpenRequest, HINTERNET, LPCWSTR, LPCWSTR, LPCWSTR, LPCWSTR, LPCWSTR*, DWORD)
+OFFLINE(BOOL, WinHttpSendRequest, HINTERNET, LPCWSTR, DWORD, LPVOID, DWORD, DWORD, DWORD_PTR)
+OFFLINE(BOOL, WinHttpReceiveResponse, HINTERNET, LPVOID)
+OFFLINE(BOOL, WinHttpQueryHeaders, HINTERNET, DWORD, LPCWSTR, LPVOID, LPDWORD, LPDWORD)
+OFFLINE(BOOL, WinHttpReadData, HINTERNET, LPVOID, DWORD, LPDWORD)
+OFFLINE(BOOL, WinHttpCloseHandle, HINTERNET)
+OFFLINE(BOOL, WinHttpSetTimeouts, HINTERNET, int, int, int, int)
+OFFLINE(BOOL, WinHttpSetOption, HINTERNET, DWORD, LPVOID, DWORD)
+OFFLINE(HINTERNET, WinHttpWebSocketCompleteUpgrade, HINTERNET, DWORD_PTR)
+#undef OFFLINE
+
+#define NO_SOCKET(name, ...) DWORD WINAPI name(__VA_ARGS__) { return ERROR_NOT_SUPPORTED; }
+NO_SOCKET(WinHttpWebSocketSend, HINTERNET, WINHTTP_WEB_SOCKET_BUFFER_TYPE, PVOID, DWORD)
+NO_SOCKET(WinHttpWebSocketReceive, HINTERNET, PVOID, DWORD, DWORD*, WINHTTP_WEB_SOCKET_BUFFER_TYPE*)
+NO_SOCKET(WinHttpWebSocketShutdown, HINTERNET, USHORT, PVOID, DWORD)
+NO_SOCKET(WinHttpWebSocketClose, HINTERNET, USHORT, PVOID, DWORD)
+NO_SOCKET(WinHttpWebSocketQueryCloseStatus, HINTERNET, USHORT*, PVOID, DWORD, DWORD*)
+}

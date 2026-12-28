@@ -7,6 +7,8 @@
 > Extract the same ZIP on both PCs. On XP, Vista and 7, use LAN or connection codes. Room matches, random matchmaking and spectating from the room list require Windows 8 or later.
 
 <!-- zip:skip -->
+> **Playing against the original v1.3.1 release?** The XP player needs the separate [official-client LAN pack](OFFICIAL-LAN.md) and an XP API compatibility layer. The Windows 10 / 11 player keeps the original client.
+
 [![Windows XP compatibility](https://github.com/cheattoolymt/HiganRToolForWinXP/actions/workflows/windows-xp.yml/badge.svg?branch=main)](https://github.com/cheattoolymt/HiganRToolForWinXP/actions/workflows/windows-xp.yml)
 
 [日本語](./README.md)

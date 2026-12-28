@@ -7,6 +7,8 @@
 > 両方の PC で同じ ZIP を展開してください。XP・Vista・7 では LAN または接続コードで対戦できます。ルーム・ランダムマッチと部屋一覧からの観戦には Windows 8 以降が必要です。
 
 <!-- zip:skip -->
+> **相手が本家 v1.3.1 の場合** は、XP 側で別パッケージの [本家対戦用 LAN パック](OFFICIAL-LAN.md) を使います。XP 側には OS の互換環境が必要です。Windows 10 / 11 側は本家のまま参加できます。
+
 [![Windows XP compatibility](https://github.com/cheattoolymt/HiganRToolForWinXP/actions/workflows/windows-xp.yml/badge.svg?branch=main)](https://github.com/cheattoolymt/HiganRToolForWinXP/actions/workflows/windows-xp.yml)
 
 [English](./README.en.md)
