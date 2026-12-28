@@ -29,6 +29,15 @@ jobs:
       - name: Check adapter records and timers
         run: >-
           cargo test --locked -p higanrtool_dll --lib -- adapters_win:: net_win::
+      - name: Check thread queries, failed startup and title rendering
+        run: >-
+          cargo test --locked -p higanrtool_dll --lib -- --test-threads=1
+          hook_win::tests::real_thread_list_excludes_self_and_can_suspend_others
+          hook::tests:: detour::tests:: session::tests::refused_install
+          session::tests::installs_and_observes_when_everything_matches
+          session::tests::a_brief_run_still_says_why_something_was_refused_or_failed
+          title_mark_is_drawn_only_while_the_mark_is_up
+          the_game_menu_opens_no_net_until_asked_and_the_game_thread_installs_the_box
       - name: Check Windows connection code paths
         run: cargo test --locked -p higanr_core --lib code_dir_is_under_the_dll_folder_unless_absolute
       - name: Play both roles against a simulated peer

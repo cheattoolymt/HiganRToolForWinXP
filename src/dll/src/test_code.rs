@@ -21,8 +21,8 @@ impl HookEnv for RawCode {
         true
     }
     fn close(&mut self, _t: ThreadRef) {}
-    fn eip(&mut self, _t: ThreadRef) -> Option<u32> {
-        None
+    fn eip(&mut self, _t: ThreadRef) -> Result<u32, u32> {
+        unreachable!("no threads in this fixture")
     }
     fn read_code(&mut self, addr: u32, buf: &mut [u8]) -> bool {
         assert!(addr >= self.base && addr + buf.len() as u32 <= self.base + self.span);

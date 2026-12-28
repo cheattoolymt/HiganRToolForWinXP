@@ -606,8 +606,8 @@ mod tests {
             true
         }
         fn close(&mut self, _t: ThreadRef) {}
-        fn eip(&mut self, _t: ThreadRef) -> Option<u32> {
-            Some(0x0070_0000)
+        fn eip(&mut self, _t: ThreadRef) -> Result<u32, u32> {
+            Ok(0x0070_0000)
         }
         fn read_code(&mut self, addr: u32, buf: &mut [u8]) -> bool {
             for (base, bytes) in self.mem.borrow().iter() {

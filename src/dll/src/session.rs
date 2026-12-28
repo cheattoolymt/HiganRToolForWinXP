@@ -1505,9 +1505,14 @@ mod tests {
     fn refused_install_does_not_observe() {
         let mut env = Fake::all_match();
         let mut h = fake_hook_for_real_row();
-        h.eip = Box::new(|_, _| None);
+        h.eip = Box::new(|_, _| Err(5));
         let (end, log) = run_both(&mut env, &mut h, SITES);
         assert_eq!(end, End::NotInstalled);
+        assert!(
+            log.contains("GetThreadContext の GetLastError = 5"),
+            "{log}"
+        );
+        assert!(!log.contains("へ向けました"), "{log}");
         assert_eq!(h.sleeps.len() as u32, crate::hook::RETRY_LIMIT - 1);
         assert!(h.sleeps.iter().all(|&ms| ms == crate::hook::RETRY_WAIT_MS));
         assert!(!log.contains("計測"));
@@ -2337,7 +2342,7 @@ mod tests {
     fn refused_install_keeps_the_script_closed() {
         let mut env = Fake::all_match();
         let mut h = fake_hook_for_real_row();
-        h.eip = Box::new(|_, _| None);
+        h.eip = Box::new(|_, _| Err(5));
         let mut s = FakeScript {
             file: Some(GOOD_SCRIPT.to_vec()),
             ..Default::default()
@@ -2570,7 +2575,7 @@ mod tests {
         let log = brief(|| {
             let mut env = Fake::all_match();
             let mut h = fake_hook_for_real_row();
-            h.eip = Box::new(|_, _| None);
+            h.eip = Box::new(|_, _| Err(5));
             run_both(&mut env, &mut h, SITES).1
         });
         for want in [

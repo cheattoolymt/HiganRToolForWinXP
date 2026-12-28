@@ -5241,8 +5241,8 @@ pub(crate) mod tests {
             true
         }
         fn close(&mut self, _t: ThreadRef) {}
-        fn eip(&mut self, _t: ThreadRef) -> Option<u32> {
-            None
+        fn eip(&mut self, _t: ThreadRef) -> Result<u32, u32> {
+            unreachable!("no threads in this fixture")
         }
         fn read_code(&mut self, addr: u32, buf: &mut [u8]) -> bool {
             for (i, b) in buf.iter_mut().enumerate() {

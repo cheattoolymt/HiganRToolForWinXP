@@ -107,8 +107,8 @@ pub trait HookEnv {
     fn suspend(&mut self, t: ThreadRef) -> bool;
     fn resume(&mut self, t: ThreadRef) -> bool;
     fn close(&mut self, t: ThreadRef);
-    /// 止めたスレッドのEIP。取れなければ`None`。
-    fn eip(&mut self, t: ThreadRef) -> Option<u32>;
+    /// 止めたスレッドの EIP。失敗時は直後の GetLastError。
+    fn eip(&mut self, t: ThreadRef) -> Result<u32, u32>;
     /// 自分のプロセスのコード`[addr, addr + buf.len())`を`buf`に読む（ヒープを使わない）。
     /// コミット済みで読み取り可能なページでなければfalse（`buf`の中身は当てにしない）。
     fn read_code(&mut self, addr: u32, buf: &mut [u8]) -> bool;
@@ -243,7 +243,7 @@ pub enum Abort {
     /// 何本目（0始まり）のスレッドを止められなかったか。
     SuspendFailed { index: usize },
     /// EIPが取れないスレッドがあった（何本目か）。
-    EipUnavailable { index: usize },
+    EipUnavailable { index: usize, code: u32 },
     /// 止めた後の読み直しが読めない。
     RereadUnreadable,
     /// 止めた後の読み直しが期待と違う（止める前の照合との間に誰かが書いた）。
@@ -400,9 +400,9 @@ fn attempt_while_stopped(s: &mut Stopped<'_>, rw: &Rewrite) -> Attempt {
     // そのため全部のスレッドのEIPを読むことが「全部止まった」のチェックも兼ねる。
     for (index, &t) in s.threads.iter().enumerate() {
         match s.env.eip(t) {
-            None => return Attempt::Stop(Abort::EipUnavailable { index }),
-            Some(eip) if eip_in_range(eip, rw.addr, len) => return Attempt::InRange(eip),
-            Some(_) => {}
+            Err(code) => return Attempt::Stop(Abort::EipUnavailable { index, code }),
+            Ok(eip) if eip_in_range(eip, rw.addr, len) => return Attempt::InRange(eip),
+            Ok(_) => {}
         }
     }
     // 読み直しは固定長の配列に（`CodeBytes`はヒープを使わない）。`len`は`CodeBytes`の長さなので16以下。
@@ -563,8 +563,8 @@ pub fn abort_text(a: &Abort, expected: &[u8]) -> String {
             "書きません（{} 本目のスレッドを止められない。止めた分は再開した）",
             index + 1
         ),
-        Abort::EipUnavailable { index } => format!(
-            "書きません（{} 本目のスレッドの EIP が取れない。全部再開した）",
+        Abort::EipUnavailable { index, code } => format!(
+            "書きません（{} 本目のスレッドの EIP が取れない。GetThreadContext の GetLastError = {code}。全部再開した）",
             index + 1
         ),
         Abort::RereadUnreadable => {
@@ -636,7 +636,7 @@ fn report_is_clean(r: &InstallReport) -> bool {
 
 fn write_report_all(out: &mut dyn Write, def: &SiteDef, r: &InstallReport) {
     let _ = match &r.plan {
-        Some(p) => writeln!(
+        Some(p) if r.written() => writeln!(
             out,
             "フックの設置: フック地点 {} 0x{:08X}（{}）の call の飛び先を 0x{:08X} から入口 0x{:08X} へ向けました。",
             def.name,
@@ -645,7 +645,7 @@ fn write_report_all(out: &mut dyn Write, def: &SiteDef, r: &InstallReport) {
             p.original_target,
             p.entry
         ),
-        None => writeln!(
+        _ => writeln!(
             out,
             "フックの設置: フック地点 {} 0x{:08X}（{}）",
             def.name,
@@ -740,7 +740,7 @@ pub(crate) mod tests {
         }
     }
 
-    type EipScript = Box<dyn FnMut(u32, usize) -> Option<u32>>;
+    type EipScript = Box<dyn FnMut(u32, usize) -> Result<u32, u32>>;
 
     pub(crate) const EXIT: u32 = 0x0060_1259;
 
@@ -817,7 +817,7 @@ pub(crate) mod tests {
                 match_entry: 0x1000_4000,
                 set_match: None,
                 threads,
-                eip: Box::new(|_, i| Some(0x0070_0000 + i as u32 * 0x100)),
+                eip: Box::new(|_, i| Ok(0x0070_0000 + i as u32 * 0x100)),
                 suspend_fail: None,
                 mutate_on_first_suspend: None,
                 panic_in_eip: false,
@@ -951,7 +951,7 @@ pub(crate) mod tests {
             self.called_any += 1;
             self.closes += 1;
         }
-        fn eip(&mut self, t: ThreadRef) -> Option<u32> {
+        fn eip(&mut self, t: ThreadRef) -> Result<u32, u32> {
             self.called_any += 1;
             self.eip_calls += 1;
             if self.stopped_now == 0 || self.stopped_now as usize != self.threads {
@@ -1202,9 +1202,9 @@ pub(crate) mod tests {
         let mut f = FakeHook::new(3);
         f.eip = Box::new(|attempt, i| {
             if i == 1 && attempt <= 3 {
-                Some(SITE_ADDR + 2)
+                Ok(SITE_ADDR + 2)
             } else {
-                Some(0x0070_0000)
+                Ok(0x0070_0000)
             }
         });
         let r = install_call_hook(&mut f, &def, WINDOW, &COPIES, EXIT);
@@ -1222,7 +1222,7 @@ pub(crate) mod tests {
     fn gives_up_after_the_retry_limit_without_writing() {
         let def = synthetic_def();
         let mut f = FakeHook::new(2);
-        f.eip = Box::new(|_, i| Some(if i == 0 { SITE_ADDR } else { 0x0070_0000 }));
+        f.eip = Box::new(|_, i| Ok(if i == 0 { SITE_ADDR } else { 0x0070_0000 }));
         let r = install_call_hook(&mut f, &def, WINDOW, &COPIES, EXIT);
         assert_eq!(
             r.outcome,
@@ -1246,11 +1246,11 @@ pub(crate) mod tests {
     fn eip_unavailable_aborts_without_writing() {
         let def = synthetic_def();
         let mut f = FakeHook::new(3);
-        f.eip = Box::new(|_, i| if i == 2 { None } else { Some(0x0070_0000) });
+        f.eip = Box::new(|_, i| if i == 2 { Err(5) } else { Ok(0x0070_0000) });
         let r = install_call_hook(&mut f, &def, WINDOW, &COPIES, EXIT);
         assert_eq!(
             r.outcome,
-            Outcome::Aborted(Abort::EipUnavailable { index: 2 })
+            Outcome::Aborted(Abort::EipUnavailable { index: 2, code: 5 })
         );
         assert_eq!(f.writes, 0);
         assert_eq!(f.opens, RETRY_LIMIT);
@@ -1258,7 +1258,7 @@ pub(crate) mod tests {
         assert_balanced(&f, &r);
         assert!(
             log_of(&def, &r)
-                .contains("書きません（3 本目のスレッドの EIP が取れない。全部再開した）")
+                .contains("書きません（3 本目のスレッドの EIP が取れない。GetThreadContext の GetLastError = 5。全部再開した）")
         );
     }
 

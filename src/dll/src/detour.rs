@@ -278,7 +278,7 @@ fn report_is_clean(r: &DetourReport) -> bool {
 
 fn write_report_all(out: &mut dyn Write, def: &SiteDef, r: &DetourReport) {
     let _ = match (&r.plan, r.trampoline) {
-        (Some(p), Some(t)) => writeln!(
+        (Some(p), Some(t)) if r.written() => writeln!(
             out,
             "inline detour: フック地点 {} 0x{:08X}（{}）に E9 で入口 0x{:08X} へ向けました。トランポリン 0x{t:08X}（盗んだ {} バイト ＋ 戻り）",
             def.name,
@@ -566,9 +566,9 @@ mod tests {
         let mut f = fake_for_detour();
         f.eip = Box::new(|attempt, i| {
             if i == 1 && attempt <= 3 {
-                Some(SITE_ADDR + 4) // 全長5の中（決め打ち4でなくaddr+4）
+                Ok(SITE_ADDR + 4) // 全長5の中（決め打ち4でなくaddr+4）
             } else {
-                Some(0x0070_0000)
+                Ok(0x0070_0000)
             }
         });
         let r = install_detour(&mut f, &def, &[]);
@@ -602,7 +602,7 @@ mod tests {
     fn detour_gives_up_and_frees() {
         let def = detour_def();
         let mut f = fake_for_detour();
-        f.eip = Box::new(|_, i| Some(if i == 0 { SITE_ADDR } else { 0x0070_0000 }));
+        f.eip = Box::new(|_, i| Ok(if i == 0 { SITE_ADDR } else { 0x0070_0000 }));
         let r = install_detour(&mut f, &def, &[]);
         assert!(matches!(r.outcome, DetourOutcome::GaveUp { .. }));
         assert_eq!(f.writes, 0);

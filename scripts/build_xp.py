@@ -115,7 +115,7 @@ def main():
     if args.package:
         features.append("higanrtool_loader/dist")
         # Dedicated fork build ID. Peers also compare the actual DLL fingerprint.
-        env["HIGANR_BUILD_NUMBER"] = "520390"
+        env["HIGANR_BUILD_NUMBER"] = "520480"
     cargo_home = Path(os.environ.get("CARGO_HOME", Path.home() / ".cargo"))
     remap = [f"--remap-path-prefix={cargo_home}=cargo", f"--remap-path-prefix={ROOT}=."]
     subprocess.run([

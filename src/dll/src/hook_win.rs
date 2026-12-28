@@ -26,7 +26,7 @@ use windows_sys::Win32::System::Memory::{
 use windows_sys::Win32::System::SystemInformation::GetTickCount64;
 use windows_sys::Win32::System::Threading::{
     GetCurrentProcess, GetCurrentProcessId, GetCurrentThreadId, OpenThread, ResumeThread,
-    SuspendThread, THREAD_GET_CONTEXT, THREAD_SUSPEND_RESUME,
+    SuspendThread, THREAD_GET_CONTEXT, THREAD_QUERY_INFORMATION, THREAD_SUSPEND_RESUME,
 };
 
 use crate::detour::DetourEnv;
@@ -86,7 +86,9 @@ impl HookEnv for RealHook {
                 // SAFETY: 権利のフラグとスレッドIDを渡すだけ（継承しない）。返ったハンドルは`close`で閉じる。
                 let h = unsafe {
                     OpenThread(
-                        THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT,
+                        // XP と旧 WOW64 のコンテキスト照会には QUERY も必要。
+                        // 対象は上で所有 PID を確認した自プロセスのスレッドのみ。
+                        THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION,
                         0,
                         te.th32ThreadID,
                     )
@@ -134,17 +136,24 @@ impl HookEnv for RealHook {
         unsafe { CloseHandle(handle(t)) };
     }
 
-    fn eip(&mut self, t: ThreadRef) -> Option<u32> {
+    fn eip(&mut self, t: ThreadRef) -> Result<u32, u32> {
         // 制御レジスタ（EIP・ESPなど）だけを求める。x86のCONTEXTは固定長でスタックに確保する。
-        let mut ctx = CONTEXT {
+        // 古い Windows の差も考慮し、スタック上の文脈を 16 バイト境界に置く。
+        #[repr(C, align(16))]
+        struct AlignedContext(CONTEXT);
+        let mut ctx = AlignedContext(CONTEXT {
             ContextFlags: CONTEXT_CONTROL_X86,
             ..Default::default()
-        };
+        });
         // SAFETY: `t`はTHREAD_GET_CONTEXTで開いた、止めたスレッドのハンドル。
         // `ctx`は書き込み可能なCONTEXTで`ContextFlags`を埋めてある。
         // 32ビットのプロセスから読むのでWOW64でも32ビットの文脈が返る。
-        let ok = unsafe { GetThreadContext(handle(t), &mut ctx) } != 0;
-        ok.then_some(ctx.Eip)
+        if unsafe { GetThreadContext(handle(t), &mut ctx.0) } == 0 {
+            // ResumeThread 等が上書きする前に取得。ログの整形は再開後に行う。
+            Err(last_error())
+        } else {
+            Ok(ctx.0.Eip)
+        }
     }
 
     fn read_code(&mut self, addr: u32, buf: &mut [u8]) -> bool {
@@ -526,7 +535,9 @@ mod tests {
         use core::sync::atomic::AtomicBool;
         use std::sync::Arc;
         use windows_sys::Win32::Foundation::CompareObjectHandles;
-        use windows_sys::Win32::System::Threading::THREAD_QUERY_LIMITED_INFORMATION;
+        use windows_sys::Win32::System::Threading::{
+            GetThreadId, THREAD_QUERY_LIMITED_INFORMATION,
+        };
 
         /// 止めたハンドルを抜け方に関わらず再開する。
         struct ResumeGuard(ThreadRef, bool);
@@ -564,8 +575,7 @@ mod tests {
 
         let mut env = RealHook::new();
         let threads = env.open_other_threads().expect("一覧");
-        // 一覧のハンドルはIDを聞く権利（QUERY）を持たない。
-        // そのため検査が自分でworkerと自分を開き`CompareObjectHandles`で突き合わせる。
+        // 検査が独立して開いたハンドルと一覧を突き合わせる。
         // SAFETY: スレッドIDを渡すだけ。開いたハンドルはすぐ下で閉じる。
         let (worker_h, me_h) = unsafe {
             (
@@ -578,6 +588,9 @@ mod tests {
         let same = |a: HANDLE, b: HANDLE| unsafe { CompareObjectHandles(a, b) } != 0;
         let pos = threads.iter().position(|&t| same(handle(t), worker_h));
         let me_listed = threads.iter().any(|&t| same(handle(t), me_h));
+        // コンテキスト照会だけなら通る新しい OS でも QUERY の付け忘れを検出する。
+        // SAFETY: worker はまだ動作中で、一覧のハンドルを閉じる前に照会する。
+        let queried_id = pos.map(|i| unsafe { GetThreadId(handle(threads[i])) });
         let listed = threads.len();
         // SAFETY: 上で開いた、まだ閉じていないハンドルを1回ずつ閉じる。
         unsafe {
@@ -593,7 +606,7 @@ mod tests {
             suspended = env.suspend(threads[i]);
             guard.1 = suspended;
             if suspended {
-                eip = env.eip(threads[i]);
+                eip = Some(env.eip(threads[i]));
                 guard.1 = false;
                 resumed = env.resume(threads[i]);
             }
@@ -607,8 +620,12 @@ mod tests {
         assert!(listed > 0, "一覧が空");
         assert!(!me_listed, "一覧に自分が入っている");
         assert!(pos.is_some(), "一覧に worker が入っていない（{listed} 本）");
+        assert_eq!(queried_id, Some(worker_id), "worker のスレッド情報の照会");
         assert!(suspended, "worker を止められない");
-        assert!(eip.is_some(), "止めた worker の EIP");
+        assert!(
+            matches!(eip, Some(Ok(ip)) if ip != 0),
+            "止めた worker の EIP: {eip:?}"
+        );
         assert!(resumed, "worker を再開できない");
     }
 
