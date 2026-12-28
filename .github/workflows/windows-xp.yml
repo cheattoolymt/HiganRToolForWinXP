@@ -27,6 +27,9 @@ jobs:
       - name: Load the compatibility DLL on the Windows runner
         run: .\build\xp\HiganRTool.exe --selftest
       - name: Check adapter records and timers
-        run: cargo test --locked -p higanrtool_dll --lib -- adapters_win:: net_win::
+        run: >-
+          cargo test --locked -p higanrtool_dll --lib -- adapters_win:: net_win::
+      - name: Check Windows connection code paths
+        run: cargo test --locked -p higanr_core --lib code_dir_is_under_the_dll_folder_unless_absolute
       - name: Play both roles against a simulated peer
         run: cargo test --locked -p higanrtool_dll --lib -- --ignored --test-threads=1 dll_as_host_plays_against_peer_sim dll_as_guest_plays_against_peer_sim dll_initiates_with_an_os_secret
