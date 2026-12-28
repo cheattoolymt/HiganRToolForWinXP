@@ -209,11 +209,46 @@ fn make_dialog(title: &str, initial: Option<&Path>) -> Result<Com<DialogVtbl>, S
     Ok(dlg)
 }
 
+/// XP には FileOpenDialog がない。従来のシェルの選択画面を使う。
+fn browse_folder(title: &str) -> Answer {
+    use windows_sys::Win32::Foundation::MAX_PATH;
+    use windows_sys::Win32::UI::Shell::{
+        BIF_EDITBOX, BIF_NEWDIALOGSTYLE, BIF_RETURNONLYFSDIRS, BROWSEINFOW, SHBrowseForFolderW,
+        SHGetPathFromIDListW,
+    };
+    let title = wide_nul(title.as_ref());
+    let mut path = [0u16; MAX_PATH as usize];
+    let info = BROWSEINFOW {
+        lpszTitle: title.as_ptr(),
+        pszDisplayName: path.as_mut_ptr(),
+        ulFlags: BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE | BIF_EDITBOX,
+        ..Default::default()
+    };
+    // SAFETY: COM 初期化済み。タイトルと MAX_PATH の表示名バッファは呼び出し中有効。
+    let id = unsafe { SHBrowseForFolderW(&info) };
+    if id.is_null() {
+        return Answer::Cancelled;
+    }
+    // SAFETY: 選択した項目と MAX_PATH のバッファを渡し、結果にかかわらず一度だけ解放する。
+    let ok = unsafe {
+        let ok = SHGetPathFromIDListW(id, path.as_mut_ptr());
+        CoTaskMemFree(id.cast());
+        ok
+    };
+    match path.iter().position(|&v| v == 0) {
+        Some(len) if ok != 0 && len > 0 => Answer::Folder(OsString::from_wide(&path[..len]).into()),
+        _ => Answer::Failed("SHGetPathFromIDListW".to_string()),
+    }
+}
+
 pub fn choose_folder(title: &str, initial: Option<&Path>) -> Answer {
     let _scope = match ComScope::enter() {
         Ok(s) => s,
         Err(e) => return Answer::Failed(e),
     };
+    if crate::real::os_version().starts_with("5.") {
+        return browse_folder(title);
+    }
     let dlg = match make_dialog(title, initial) {
         Ok(d) => d,
         Err(e) => return Answer::Failed(e),

@@ -24,10 +24,49 @@ use windows_sys::Win32::Networking::WinHttp::{
     WINHTTP_WEB_SOCKET_CLOSE_BUFFER_TYPE, WINHTTP_WEB_SOCKET_UTF8_FRAGMENT_BUFFER_TYPE,
     WINHTTP_WEB_SOCKET_UTF8_MESSAGE_BUFFER_TYPE, WinHttpCloseHandle, WinHttpConnect, WinHttpOpen,
     WinHttpOpenRequest, WinHttpQueryHeaders, WinHttpReadData, WinHttpReceiveResponse,
-    WinHttpSendRequest, WinHttpSetOption, WinHttpSetTimeouts, WinHttpWebSocketClose,
-    WinHttpWebSocketCompleteUpgrade, WinHttpWebSocketQueryCloseStatus, WinHttpWebSocketReceive,
-    WinHttpWebSocketSend, WinHttpWebSocketShutdown,
+    WinHttpSendRequest, WinHttpSetOption, WinHttpSetTimeouts,
 };
+use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
+
+/// XP〜7 の winhttp.dll は HTTP のみ。WebSocket の不足で LAN・接続コードも
+/// 起動できなくなるのを防ぐ。型は windows-sys の WinHttp と同じ。
+type HandlePtr = *const c_void;
+type CloseFn = unsafe extern "system" fn(HandlePtr, u16, *const c_void, u32) -> u32;
+struct WebSocketApi {
+    upgrade: unsafe extern "system" fn(HandlePtr, usize) -> *mut c_void,
+    send: unsafe extern "system" fn(HandlePtr, i32, *const c_void, u32) -> u32,
+    receive: unsafe extern "system" fn(HandlePtr, *mut c_void, u32, *mut u32, *mut i32) -> u32,
+    shutdown: CloseFn,
+    close: CloseFn,
+    status: unsafe extern "system" fn(HandlePtr, *mut u16, *mut c_void, u32, *mut u32) -> u32,
+}
+
+impl WebSocketApi {
+    fn load() -> Option<Self> {
+        // SAFETY: WinHttpOpen などを通常 import するので DLL は使用中ずっとロード済み。
+        let module = unsafe { GetModuleHandleW(windows_sys::core::w!("winhttp.dll")) };
+        if module.is_null() {
+            return None;
+        }
+        macro_rules! proc {
+            ($name:literal) => {{
+                // SAFETY: 終端ありの名前で取得し、下の各フィールドに対応する SDK の型へ変換する。
+                unsafe {
+                    let f = GetProcAddress(module, $name.as_ptr().cast())?;
+                    core::mem::transmute::<unsafe extern "system" fn() -> isize, _>(f)
+                }
+            }};
+        }
+        Some(Self {
+            upgrade: proc!(c"WinHttpWebSocketCompleteUpgrade"),
+            send: proc!(c"WinHttpWebSocketSend"),
+            receive: proc!(c"WinHttpWebSocketReceive"),
+            shutdown: proc!(c"WinHttpWebSocketShutdown"),
+            close: proc!(c"WinHttpWebSocketClose"),
+            status: proc!(c"WinHttpWebSocketQueryCloseStatus"),
+        })
+    }
+}
 
 /// 要求に名乗る名（User-Agent）。サーバーは見ない。
 const USER_AGENT: &str = "HiganRTool";
@@ -143,6 +182,7 @@ fn set_u32_option(h: *mut c_void, option: u32, value: u32) -> bool {
 /// 開いたWebSocket。送信（`send_text` / `shutdown` / `close`）と受信（`receive`）は別のスレッドから同時に呼んでよい。
 /// `Arc`で両方のスレッドが持ち、最後に手放した側の`Drop`でハンドルを閉じる。
 pub struct WebSocket {
+    api: WebSocketApi,
     // 閉じる順は宣言の順（子から親へ）。
     ws: Handle,
     _connect: Handle,
@@ -203,6 +243,10 @@ impl WebSocket {
         body_max: usize,
         set_close_timeout: CloseTimeoutSetter,
     ) -> Result<WebSocket, OpenError> {
+        let api = WebSocketApi::load().ok_or(OpenError::Transport {
+            step: Step::UpgradeOption,
+            code: windows_sys::Win32::Foundation::ERROR_NOT_SUPPORTED,
+        })?;
         let agent = wide(USER_AGENT);
         let access = match proxy {
             Proxy::Automatic => WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
@@ -304,12 +348,13 @@ impl WebSocket {
         }
         // SAFETY: 101を受けた要求のハンドル。返るのは新しいWebSocketのハンドル（要求のハンドルとは別。要求はこの後で閉じてよい）。
         let ws = Handle::new(
-            unsafe { WinHttpWebSocketCompleteUpgrade(request.0, 0) },
+            unsafe { (api.upgrade)(request.0, 0) },
             Step::CompleteUpgrade,
         )?;
         drop(request);
         let close_timeout_error = set_close_timeout(ws.0, t.close_wait_ms).err();
         Ok(WebSocket {
+            api,
             ws,
             _connect: connect,
             _session: session,
@@ -326,7 +371,7 @@ impl WebSocket {
         let len = u32::try_from(text.len()).map_err(|_| ERROR_TOO_LONG)?;
         // SAFETY: 開いたWebSocketのハンドル。`text`は呼び出しの間生きている`len`バイト（同期モードなので戻るまでにコピーし終える）。
         let r = unsafe {
-            WinHttpWebSocketSend(
+            (self.api.send)(
                 self.ws.0,
                 WINHTTP_WEB_SOCKET_UTF8_MESSAGE_BUFFER_TYPE,
                 text.as_ptr().cast::<c_void>(),
@@ -346,7 +391,7 @@ impl WebSocket {
             let mut ty: i32 = 0;
             // SAFETY: 開いたWebSocketのハンドル。`buf`は`buf.len()`バイトの書き込み可能な領域。`read`と`ty`は書き込み可能なu32 / i32。
             let r = unsafe {
-                WinHttpWebSocketReceive(
+                (self.api.receive)(
                     self.ws.0,
                     buf.as_mut_ptr().cast::<c_void>(),
                     buf.len() as u32,
@@ -378,7 +423,7 @@ impl WebSocket {
 
     pub fn shutdown(&self, status: u16) -> Result<(), u32> {
         // SAFETY: 開いたWebSocketのハンドル。理由の文字列は付けない（null・長さ0）。
-        let r = unsafe { WinHttpWebSocketShutdown(self.ws.0, status, core::ptr::null(), 0) };
+        let r = unsafe { (self.api.shutdown)(self.ws.0, status, core::ptr::null(), 0) };
         if r == 0 { Ok(()) } else { Err(r) }
     }
 
@@ -387,7 +432,7 @@ impl WebSocket {
     /// 待つことがあるため、監視のスレッドからは呼ばない。
     pub fn close(&self, status: u16) -> Result<(), u32> {
         // SAFETY: 開いたWebSocketのハンドル。理由の文字列は付けない（null・長さ0）。
-        let r = unsafe { WinHttpWebSocketClose(self.ws.0, status, core::ptr::null(), 0) };
+        let r = unsafe { (self.api.close)(self.ws.0, status, core::ptr::null(), 0) };
         if r == 0 { Ok(()) } else { Err(r) }
     }
 
@@ -398,7 +443,7 @@ impl WebSocket {
         // SAFETY: 開いたWebSocketのハンドル。`status`・`reason`・`used`は呼び出しの間生きている書き込み可能な領域。
         // 理由の領域は123バイト（理由の上限`WINHTTP_WEB_SOCKET_MAX_CLOSE_REASON_LENGTH`）。
         let r = unsafe {
-            WinHttpWebSocketQueryCloseStatus(
+            (self.api.status)(
                 self.ws.0,
                 &mut status,
                 reason.as_mut_ptr().cast::<c_void>(),

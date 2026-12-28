@@ -4,7 +4,7 @@
 //! 届けばすぐ起き、届かなければタイマーの時刻に起きる。
 //! `WaitForSingleObject`の待ち時間だけで待つとOSの時計の分解能（既定15.6 ms）に丸められる。
 //! そのため4 msの再送と1フレームの予算が崩れる。
-//! タイマーが作れなければイベントだけをmsで待つ（`high_resolution()`がfalse。ログに出す）。
+//! タイマーが作れなければ1ms分解能を要求してイベントだけをmsで待つ（`high_resolution()`がfalse。ログに出す）。
 //! ここは待ち方だけを持つ。何を待つか・いつまで待つかは`netplay.rs`。
 //! OSの乱数（`os_random`）もここにある。接続の秘密の乱数とSTUNのtransaction idに使う。
 //! 暗号は自作しないのでWindowsの`BCryptGenRandom`（`BCRYPT_USE_SYSTEM_PREFERRED_RNG`なのでアルゴリズムのハンドルは要らない）を呼ぶだけ。
@@ -52,26 +52,46 @@ impl Drop for Event {
     }
 }
 
+/// 旧 Windows のイベント待機と Sleep(1) が通常の約 16 ms 刻みにならないようにする。
+/// 成功した要求だけを、最後の使用後に同じ値で解除する。
+pub(crate) struct MillisecondPeriod(());
+
+impl MillisecondPeriod {
+    pub(crate) fn request() -> Option<Self> {
+        // SAFETY: 1 ms を要求。対応しない環境ではエラーが返る。
+        (unsafe { windows_sys::Win32::Media::timeBeginPeriod(1) } == 0).then(|| Self(()))
+    }
+}
+
+impl Drop for MillisecondPeriod {
+    fn drop(&mut self) {
+        // SAFETY: timeBeginPeriod(1) の成功と対。
+        unsafe { windows_sys::Win32::Media::timeEndPeriod(1) };
+    }
+}
+
+/// 互換ライブラリが高分解能フラグを無視し、通常のタイマーを返す場合も区別する。
+pub(crate) fn high_resolution_timer() -> Option<HANDLE> {
+    if crate::win::os_version().is_some_and(|os| (os.major, os.build) < (10, 17134)) {
+        return None;
+    }
+    // SAFETY: 属性・名前とも NULL。未対応なら NULL が返る。
+    let h = unsafe {
+        CreateWaitableTimerExW(
+            core::ptr::null(),
+            core::ptr::null(),
+            CREATE_WAITABLE_TIMER_HIGH_RESOLUTION,
+            TIMER_ALL_ACCESS,
+        )
+    };
+    (!h.is_null()).then_some(h)
+}
+
 struct Timer(HANDLE);
 
 // SAFETY: カーネルのタイマーのハンドル。作ったスレッドと別のスレッド（ゲームスレッド）で使ってよい。
 // `Waiter`ごと1本のスレッドへ移して使い、同時に2本からは使わない（`Waiter`は`Sync`でない）。
 unsafe impl Send for Timer {}
-
-impl Timer {
-    fn new() -> Option<Timer> {
-        // SAFETY: 属性NULL・名前NULL（名前なし）・フラグと権利を渡すだけ。古いWindowsでフラグが分からなければNULL。
-        let h = unsafe {
-            CreateWaitableTimerExW(
-                core::ptr::null(),
-                core::ptr::null(),
-                CREATE_WAITABLE_TIMER_HIGH_RESOLUTION,
-                TIMER_ALL_ACCESS,
-            )
-        };
-        (!h.is_null()).then_some(Timer(h))
-    }
-}
 
 impl Drop for Timer {
     fn drop(&mut self) {
@@ -92,14 +112,26 @@ pub enum Woke {
 pub struct Waiter {
     event: Arc<Event>,
     timer: Option<Timer>,
+    period: Option<MillisecondPeriod>,
 }
 
 impl Waiter {
     pub fn new(event: Arc<Event>) -> Waiter {
+        let timer = high_resolution_timer().map(Timer);
+        let period = if timer.is_none() {
+            MillisecondPeriod::request()
+        } else {
+            None
+        };
         Waiter {
             event,
-            timer: Timer::new(),
+            timer,
+            period,
         }
+    }
+
+    pub fn millisecond_period(&self) -> bool {
+        self.period.is_some()
     }
 
     pub fn high_resolution(&self) -> bool {
@@ -196,6 +228,21 @@ mod tests {
     fn waiter() -> (Arc<Event>, Waiter) {
         let e = Arc::new(Event::new().expect("イベントを作れない"));
         (Arc::clone(&e), Waiter::new(e))
+    }
+
+    #[test]
+    fn legacy_event_wait_handles_both_signal_and_timeout() {
+        let event = Arc::new(Event::new().unwrap());
+        let w = Waiter {
+            event: Arc::clone(&event),
+            timer: None,
+            period: MillisecondPeriod::request(),
+        };
+        assert!(!w.high_resolution());
+        assert!(w.millisecond_period());
+        event.set();
+        assert_eq!(w.wait(100_000), Woke::Signaled);
+        assert_eq!(w.wait(1_000), Woke::TimedOut);
     }
 
     #[test]

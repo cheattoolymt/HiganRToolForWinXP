@@ -622,7 +622,7 @@ impl PacingHost for RealPacingHost {
         // 途中で失敗しても前の回の値（vpatchの1）が残らないよう先に0に戻す。成功したときだけ下で書き直す。
         VPATCH_WAIT_ON.store(0, Ordering::SeqCst);
         // b-spinだけなら待機タイマーは使わないが、cycleのbの区間と同じ箱にするので形を問わず用意する。
-        // Windows 11では作れる。作れない古いOSでは、どの形も時刻のフックだけになる。
+        // 旧 Windows では 1 ms 分解能のイベント待機と既存の QPC による期限判定を使う。
         let ev = Event::new().ok_or("待ちのイベントの作成不能")?;
         let waiter = Waiter::new(Arc::new(ev));
         let vpatch = cfg.mode == pace::Mode::Vpatch;
@@ -631,12 +631,15 @@ impl PacingHost for RealPacingHost {
         } else {
             None
         };
-        if !vpatch && !waiter.high_resolution() {
-            return Err(
-                "高分解能の待機タイマーの作成不能（Windows 10 1803 より前の可能性）。ms の待ちでは 1 フレームを刻めません"
-                    .to_string(),
-            );
-        }
+        let timer_name = if vpatch {
+            "普通"
+        } else if waiter.high_resolution() {
+            "高分解能"
+        } else if waiter.millisecond_period() {
+            "1 ms 分解能のイベント待機"
+        } else {
+            return Err("高分解能タイマーと 1 ms 分解能の両方が利用できません".to_string());
+        };
         let p = Pacer::new(qpf, cfg).ok_or("QPF が小さすぎます（か、先頭を書かない形）")?;
         let mut g = PACER.lock().map_err(|_| "先頭のフックのロックが破損")?;
         *g = Some((
@@ -660,7 +663,7 @@ impl PacingHost for RealPacingHost {
         Ok(format!(
             "形 {}、{}の待機タイマー、ペース {} fps、回し読み {} µs、1 回に寝る上限 {} µs{hybrid}",
             cfg.mode.name(),
-            if vpatch { "普通" } else { "高分解能" },
+            timer_name,
             cfg.fps,
             pacing::SPIN_US,
             pacing::CHUNK_US

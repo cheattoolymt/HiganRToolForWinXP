@@ -1,7 +1,11 @@
-# HiganRTool
+# HiganRToolForWinXP
+
+> **Windows XP SP3 ～ 11 向け試験版**
+> [ビルド方法と2台での対戦手順](WINDOWS-XP.md) を先にお読みください。両方の PC で同じ互換版を使い、XP / Vista / 7 では LAN または接続コードを選びます。XP と 10 / 11 の実機間対戦は未検証です。
+> 以下は元の HiganRTool の説明です。この互換版では自動更新は無効です。リプレイ修復ツールは含みません。
 
 <!-- zip:skip -->
-[![tests](https://github.com/Mako-th/HiganRTool/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/Mako-th/HiganRTool/actions/workflows/tests.yml)
+[![upstream tests](https://github.com/Mako-th/HiganRTool/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/Mako-th/HiganRTool/actions/workflows/tests.yml)
 
 [English](./README.en.md)
 <!-- /zip:skip -->
@@ -47,7 +51,7 @@ adonisやJu.N.Owenと同じく2人の入力を交換してゲームを同じよ�
 
 ### インストール
 
-1. [Releases](https://github.com/Mako-th/HiganRTool/releases)から最新のzipをダウンロードします。
+1. [XP 互換ビルド](WINDOWS-XP.md) で作成した `build\xp\` の中身を用意します。
 2. 花映塚のフォルダの**外**に展開します（例: `C:\Games\HiganRTool\`）。
 3. `HiganRTool.exe`を起動します。初回だけ花映塚のフォルダを選ぶ画面が出るので、`th09.exe`のあるフォルダを選んでください。
 4. 花映塚が起動し、タイトル→Match Mode→「妖怪 対 妖怪」と進むと対戦用のメニューが開きます。

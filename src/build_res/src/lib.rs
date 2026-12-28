@@ -213,6 +213,40 @@ pub enum Artifact {
     Cdylib,
 }
 
+/// scripts/build_xp.py だけが指定する。標準ライブラリの ProcessPrng も
+/// YY-Thunks が受け持つため、この場合は delayimp を併用しない。
+pub fn link_xp(artifact: Artifact) -> bool {
+    println!("cargo:rerun-if-env-changed=HIGAN_XP_THUNKS");
+    let Some(obj) = std::env::var_os("HIGAN_XP_THUNKS").map(PathBuf::from) else {
+        return false;
+    };
+    assert_eq!(std::env::var("TARGET").unwrap(), "i686-pc-windows-msvc");
+    assert!(obj.is_absolute() && obj.is_file(), "{}", obj.display());
+    println!("cargo:rerun-if-changed={}", obj.display());
+    // link.exe / lld-link は LINK の内容をコマンドラインの先頭に置く。
+    // 末尾では windows-sys の raw-dylib の import が先に解決されて重複する。
+    // build.rs を実行するホスト側のリンカーには渡さない。
+    println!("cargo:rerun-if-env-changed=LINK");
+    let flags = std::env::var("LINK").unwrap_or_default();
+    // CoTaskMemAlloc / Free は XP から存在する ole32 で解決する。
+    // windows-sys の import は Windows 8 で導入された combase を指す。
+    println!(
+        "cargo:rustc-env=LINK=\"{}\" ole32.lib {flags}",
+        obj.display()
+    );
+    match artifact {
+        Artifact::Bins => {
+            println!("cargo:rustc-link-arg-bins=/SUBSYSTEM:CONSOLE,5.01");
+        }
+        Artifact::Cdylib => {
+            println!("cargo:rustc-link-arg-cdylib=/SUBSYSTEM:WINDOWS,5.01");
+            // XP は LoadLibrary で読み込む DLL の静的 TLS を初期化しない。
+            println!("cargo:rustc-link-arg-cdylib=/ENTRY:DllMainCRTStartupForYY_Thunks");
+        }
+    }
+    true
+}
+
 /// build.rsから呼ぶ。MSVCでリンクするときだけ`.res`を書いてlink.exeに渡す。
 /// バージョンは呼び出し側のクレートの`CARGO_PKG_VERSION`（ワークスペースの1か所）から取る。
 /// mingw（Linuxの検査用）はリンカーが .resを読めない。配布するものでもないので何もしない。

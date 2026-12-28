@@ -22,8 +22,7 @@ use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, WAIT_OBJECT_0};
 use windows_sys::Win32::System::Diagnostics::Debug::ReadProcessMemory;
 use windows_sys::Win32::System::Performance::{QueryPerformanceCounter, QueryPerformanceFrequency};
 use windows_sys::Win32::System::Threading::{
-    CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, CreateWaitableTimerExW, GetCurrentProcess,
-    SetWaitableTimer, Sleep, TIMER_ALL_ACCESS, WaitForSingleObject,
+    GetCurrentProcess, SetWaitableTimer, Sleep, WaitForSingleObject,
 };
 
 use crate::menu::{MENU_CSV_HEADER, MemRead, MenuWatch, TickStats, TimerMode, read_sample};
@@ -73,19 +72,6 @@ fn qpc_frequency() -> i64 {
 struct Timer(HANDLE);
 
 impl Timer {
-    fn new() -> Option<Timer> {
-        // SAFETY: 属性NULL・名前NULL（名前なし）・旗と権利を渡すだけ。古いWindowsで旗が分からなければNULLが返る。
-        let h = unsafe {
-            CreateWaitableTimerExW(
-                core::ptr::null(),
-                core::ptr::null(),
-                CREATE_WAITABLE_TIMER_HIGH_RESOLUTION,
-                TIMER_ALL_ACCESS,
-            )
-        };
-        (!h.is_null()).then_some(Timer(h))
-    }
-
     fn wait_1ms(&self) {
         let due = WAIT_1MS_100NS;
         // SAFETY: `self.0`はいま作ってまだ閉じていないタイマー。`due`はこの呼び出しの間生きている。周期0（1回だけ）・完了ルーチンなし・電源の復帰なし。
@@ -171,7 +157,12 @@ impl Drop for MenuThread {
 }
 
 fn run_loop(shared: &Shared, file: &mut dyn Write) {
-    let timer = Timer::new();
+    let timer = crate::net_win::high_resolution_timer().map(Timer);
+    let _period = if timer.is_none() {
+        crate::net_win::MillisecondPeriod::request()
+    } else {
+        None
+    };
     let mode = if timer.is_some() {
         TimerMode::HighResolution
     } else {

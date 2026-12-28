@@ -1,7 +1,11 @@
-# HiganRTool
+# HiganRToolForWinXP
+
+> **Experimental x86 build for Windows XP SP3 through Windows 11.**
+> Use the same build on both PCs. Choose LAN or connection codes on XP, Vista and 7. Cross-version play on physical PCs is unverified.
+> See [the XP guide](WINDOWS-XP.md) for build commands. The upstream manual below describes automatic updates and the replay repair utility, which this build omits.
 
 <!-- zip:skip -->
-[![tests](https://github.com/Mako-th/HiganRTool/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/Mako-th/HiganRTool/actions/workflows/tests.yml)
+[![upstream tests](https://github.com/Mako-th/HiganRTool/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/Mako-th/HiganRTool/actions/workflows/tests.yml)
 
 [日本語](./README.md)
 <!-- /zip:skip -->
@@ -47,7 +51,7 @@ It also has rollback netcode, which earlier tools for this game did not have, so
 
 ### Installation
 
-1. Download the latest zip from [Releases](https://github.com/Mako-th/HiganRTool/releases).
+1. Use the files in `build\xp\` from the [XP build](WINDOWS-XP.md).
 2. Extract it **outside the game folder** (e.g. `C:\Games\HiganRTool\`).
 3. Run `HiganRTool.exe`. The first time, a window asks for the game folder. Choose the folder that has `th09.exe`.
 4. When the game starts, go to Title → Match Mode → 妖怪 対 妖怪 to open the online menu.

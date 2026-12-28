@@ -32,6 +32,9 @@ fn main() {
         for arg in manifest_link::link_args(&file.to_string_lossy()) {
             println!("cargo:rustc-link-arg-bins={arg}");
         }
+        if higanr_build_res::link_xp(Artifact::Bins) {
+            return;
+        }
         // stdのProcessPrng（bcryptprimitives.dll）を最初の呼び出しまで遅延ロードにする。古いWineで読み込み時に異常終了しないため。
         // 失敗時のフックはhiganr_prng_shim（real.rsのinstall_delay_load_hook!）。
         println!(
