@@ -33,3 +33,22 @@ jobs:
         run: cargo test --locked -p higanr_core --lib code_dir_is_under_the_dll_folder_unless_absolute
       - name: Play both roles against a simulated peer
         run: cargo test --locked -p higanrtool_dll --lib -- --ignored --test-threads=1 dll_as_host_plays_against_peer_sim dll_as_guest_plays_against_peer_sim dll_initiates_with_an_os_secret
+      - name: Check replay repair and file selection
+        run: cargo test --locked -p higanrtool_replay_fix
+      - name: Build and load the packaged binaries
+        run: |
+          Copy-Item .\build\xp\HiganRTool.exe .\build\xp\selftest.exe
+          python scripts/build_xp.py --package
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          .\build\release\HiganRTool.exe --help
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          .\build\xp\selftest.exe --selftest --dll "$PWD\build\release\HiganRTool.dll"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $proc = Start-Process .\build\release\HiganRTool_replay_fix.exe -ArgumentList '--batch slow-charge --log replay-check.txt build/release' -Wait -PassThru
+          if ($proc.ExitCode -ne 3) { throw "Expected an empty replay scan" }
+      - name: Save release files
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: HiganRToolForWinXP-x86
+          path: build/release/
+          if-no-files-found: error

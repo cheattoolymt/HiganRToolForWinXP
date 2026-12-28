@@ -1,11 +1,13 @@
 # HiganRToolForWinXP
 
-> **Experimental x86 build for Windows XP SP3 through Windows 11.**
-> Use the same build on both PCs. Choose LAN or connection codes on XP, Vista and 7. Cross-version play on physical PCs is unverified.
-> See [the XP guide](WINDOWS-XP.md) for build commands. The upstream manual below describes automatic updates and the replay repair utility, which this build omits.
+> **Windows XP SP3 through Windows 11 (x86)**
+>
+> [Download the release](https://github.com/cheattoolymt/HiganRToolForWinXP/releases/latest) · [Setup and build guide in Japanese](https://github.com/cheattoolymt/HiganRToolForWinXP/blob/main/WINDOWS-XP.md)
+>
+> Extract the same ZIP on both PCs. On XP, Vista and 7, use LAN or connection codes. Room matches, random matchmaking and spectating from the room list require Windows 8 or later.
 
 <!-- zip:skip -->
-[![upstream tests](https://github.com/Mako-th/HiganRTool/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/Mako-th/HiganRTool/actions/workflows/tests.yml)
+[![Windows XP compatibility](https://github.com/cheattoolymt/HiganRToolForWinXP/actions/workflows/windows-xp.yml/badge.svg?branch=main)](https://github.com/cheattoolymt/HiganRToolForWinXP/actions/workflows/windows-xp.yml)
 
 [日本語](./README.md)
 <!-- /zip:skip -->
@@ -36,13 +38,12 @@ It also has rollback netcode, which earlier tools for this game did not have, so
 - **Fast and slow replay playback**: While a replay plays, holding Skip (Ctrl) plays it fast and holding Slow (Shift) plays it slow. The speeds can be set in `HiganRTool.ini`.
 - **Almost no port forwarding**: The server is used for matchmaking, and once connected the players communicate directly. You need an open port only when your opponent is behind a symmetric NAT (→ "When you cannot connect"), and if your router supports UPnP the tool opens and closes it automatically.
 - **Encrypted traffic**: Match and spectator traffic is encrypted with a one-time key made for each connection.
-- **Automatic updates**: Checks for a new version every time it starts and updates if there is one. After an update it shows what changed.
 - **Two keyboards in 人間 対 人間**: In Match Mode's "人間 対 人間", 1P and 2P can each play on their own keyboard (→ "Two keyboards in 人間 対 人間" under "Other features").
 
 
 ## Requirements
 
-- Windows (tested on Windows 11)
+- Windows XP SP3 (32-bit) or later and an SSE2-capable CPU. Use the same x86 package on 64-bit Windows.
 - Touhou Kaeizuka ver.1.50a
 - A way to talk to your opponent (Discord, etc.)
 
@@ -51,7 +52,7 @@ It also has rollback netcode, which earlier tools for this game did not have, so
 
 ### Installation
 
-1. Use the files in `build\xp\` from the [XP build](WINDOWS-XP.md).
+1. Download `HiganRTool-v1.3.1.zip` from [Releases](https://github.com/cheattoolymt/HiganRToolForWinXP/releases/latest).
 2. Extract it **outside the game folder** (e.g. `C:\Games\HiganRTool\`).
 3. Run `HiganRTool.exe`. The first time, a window asks for the game folder. Choose the folder that has `th09.exe`.
 4. When the game starts, go to Title → Match Mode → 妖怪 対 妖怪 to open the online menu.
@@ -81,14 +82,7 @@ You cannot run two copies of the game at once. The tool does not load vpatch, bu
 
 ### Updates
 
-Every time you start, the tool checks for updates (at most about 2 seconds; if there is no internet connection, it just starts).
-If there is a new version, it asks whether to update (the window says 更新しますか？ in Japanese). Choosing Yes or No does the following.
-
-- **Yes**: It stops starting, replaces the exe, dll, READMEs, etc., and starts again with the new version. If replacing or restarting fails, it goes back to the old version automatically.
-  - The download progress is shown in the black window.
-  - The first time the new version starts, it brings `HiganRTool.ini` to the new layout and then shows the change notes. Settings you changed are kept (comments you added yourself are not). When the update is done, press Enter to start the game.
-  - If the new version causes problems, you can go back to the version before the update (close the game and `HiganRTool.exe`, rename the new `HiganRTool.exe` and `HiganRTool.dll` to other names, and remove `.old` from `HiganRTool.exe.old` and `HiganRTool.dll.old`). The `.old` files are deleted on the start after the new version has started the game once.
-- **No**: It starts with the current version. If your version differs from your opponent's, you cannot connect.
+Automatic updates are disabled. To update, extract the same release ZIP into a new folder on both PCs. The DLL must match on both sides, including the build identifier. The original HiganRTool release uses a different DLL.
 
 
 ## Playing
@@ -161,12 +155,12 @@ Use it at an offline venue, or for two PCs joined by a LAN cable.
 3. When connected, a sound plays (→ "From connecting to the match").
 
 The host accepts only the first player to join.
-With different hosts, any number of pairs can play on the same LAN at the same time (an experimental feature, not checked on real machines).
+For multiple matches on the same LAN, use a different host PC for each pair.
 
 **Notes**
 
 - When two PCs are connected directly without a router, Windows may treat that network as public. Then also allow "Public networks" in the firewall prompt for `th09.exe` (→ "Troubleshooting").
-- Connecting two PCs directly with a LAN cable, without a router, has not been checked on real machines, but the automatic `169.254.x.x` address should appear on the host's screen.
+- If you connect the PCs directly by cable and the host displays a `169.254.x.x` address, enter that address and port on the client.
 
 **VPN virtual LANs**
 
@@ -360,7 +354,6 @@ For settings not in the menu, edit `HiganRTool.ini`.
   If either player has `0`, the match cannot be watched (random matches are not listed).
 - **Do not relay while watching**: Set `relay = 0` under `[spectate]`.
   You no longer relay to other spectators. You may still receive the match from a relaying spectator.
-- **Turn off automatic updates**: Set `update_check = 0` under `[loader]`.
 
 **How to edit `HiganRTool.ini`**
 - A line like `[replay]` is a category. The `key = value` lines below it, such as `enable = 1`, are the settings of that category.
@@ -422,7 +415,7 @@ All settings are listed in the table below.
 | | chime_volume | Volume of the notification sounds. `0`–`100` (default `100`) |
 | [log] | detail | Amount of logging. `0` (brief; default) / `1` (detailed; use it when a problem occurs) |
 | [loader] | game | The location of the game's `th09.exe` (if empty, a window to choose the folder opens) |
-| | update_check | Update check before starting, and the new-version notice while playing. `1` (check; default) / `0` (do not check) |
+| | update_check | Automatic updates are disabled in this build (default `0`). |
 
 If `[window]` is not written, the window opens at the default size as before. No effect in fullscreen.
 
@@ -467,8 +460,7 @@ If `[window]` is not written, the window opens at the default size as before. No
   - It closes the port afterwards. If closing fails, the mapping expires after 1 hour.
   - For routers that refuse mappings with a time limit, it asks for one without a limit. If the tool crashes then, a mapping named "HiganRTool" stays on the router, but the tool takes it over at the next start and removes it when the tool next exits. You may also remove it by hand in the router settings.
   - While open, traffic from outside can reach that port, but anything with a wrong authentication tag is dropped (→ "Impersonation"). To turn this off, set `upnp = off` in `HiganRTool.ini`.
-- **Outgoing queries**: Once per start, the update check (the room server and the GitHub download source). When connecting, one query each to STUN (Cloudflare and Google), repeated every 15 seconds until connected (if both players allow watching, the host also repeats it during the match). Otherwise, if you only play without opening the menu, nothing is sent.
-- **Updates**: The hash list of the update files is signed by the developer. A list with a wrong signature, a version older than the current one, or a file whose hash (SHA-256) differs from the list is not used.
+- **Outgoing queries**: When connecting, one query each to STUN (Cloudflare and Google), repeated every 15 seconds until connected (if both players allow watching, the host also repeats it during the match). Otherwise, if you only play without opening the menu, nothing is sent.
 
 
 ## Troubleshooting
@@ -550,22 +542,7 @@ The specification (sync, networking, connections, the room server, logs) is expl
 
 ### Build
 
-Requirements: [Rust](https://rustup.rs/) (`rustup target add i686-pc-windows-msvc`) and Visual Studio Build Tools (used as the linker).
-The game is 32-bit, so the build targets 32-bit Windows (set in `.cargo/config.toml`).
-
-```
-cargo build --release
-```
-
-This produces `higanrtool_loader.exe` (launcher) and `higanrtool.dll` (main part) in `target\i686-pc-windows-msvc\release\`.
-Rename them to `HiganRTool.exe` and `HiganRTool.dll` and put them in the same folder.
-
-- Your own builds cannot connect to the released zip (the build identification is compared before connecting). Your own builds can connect to each other.
-- If you distribute a modified build, set your own build number with the `HIGANR_BUILD_NUMBER` environment variable (see "License" and [TECHNICAL.en.md](TECHNICAL.en.md)).
-- The room server (`src/server`) runs on Cloudflare Workers.
-- This repository runs tests with GitHub Actions on every push and pull request (the Rust tests, the release build and the server tests).
-  Some tests, such as verification on the actual game, run only in the development environment (the data they read is not in this repository).
-- Updates of dependencies (Rust crates, the server's npm packages and GitHub Actions) are checked weekly by Dependabot and are taken in after the tests pass.
+See [WINDOWS-XP.md](WINDOWS-XP.md) for the Windows prerequisites. Run `python scripts/build_xp.py` for development or `python scripts/build_xp.py --package` to create release files.
 <!-- /zip:skip -->
 
 
@@ -595,7 +572,9 @@ Licenses of other software bundled with this tool are in `THIRD_PARTY_LICENSES.t
 <!-- zip:skip -->
 ## Author
 
-Mako-th
+Windows XP fork by [cheattoolymt](https://github.com/cheattoolymt/HiganRToolForWinXP)
+
+Original tool by Mako-th
 
 <https://github.com/Mako-th/HiganRTool>
 <!-- /zip:skip -->

@@ -258,10 +258,93 @@ fn show(dlg: &Com<DialogVtbl>, owner: *mut c_void) -> Result<bool, String> {
     Ok(true)
 }
 
+/// XP の共通ダイアログ。FileOpenDialog が作れないときに使う。
+fn browse_folder(owner: *mut c_void, title: &str) -> Result<Option<PathBuf>, String> {
+    use windows_sys::Win32::Foundation::MAX_PATH;
+    use windows_sys::Win32::UI::Shell::{
+        BIF_EDITBOX, BIF_NEWDIALOGSTYLE, BIF_RETURNONLYFSDIRS, BROWSEINFOW, SHBrowseForFolderW,
+        SHGetPathFromIDListW,
+    };
+    let title = wide_nul(title);
+    let mut path = [0u16; MAX_PATH as usize];
+    let info = BROWSEINFOW {
+        hwndOwner: owner,
+        lpszTitle: title.as_ptr(),
+        pszDisplayName: path.as_mut_ptr(),
+        ulFlags: BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE | BIF_EDITBOX,
+        ..Default::default()
+    };
+    // SAFETY: 呼び出し元で COM を初期化済み。表示名には MAX_PATH 文字を確保した。
+    let id = unsafe { SHBrowseForFolderW(&info) };
+    if id.is_null() {
+        return Ok(None);
+    }
+    // SAFETY: 選択した項目からパスを読み、項目を一度だけ解放する。
+    let ok = unsafe {
+        let ok = SHGetPathFromIDListW(id, path.as_mut_ptr());
+        CoTaskMemFree(id.cast());
+        ok
+    };
+    match path.iter().position(|&c| c == 0) {
+        Some(n) if ok != 0 && n > 0 => Ok(Some(OsString::from_wide(&path[..n]).into())),
+        _ => Err("SHGetPathFromIDListW".into()),
+    }
+}
+
+fn replay_paths(buf: &[u16]) -> Vec<PathBuf> {
+    // 1 件ならフルパス、複数ならフォルダ名の後にファイル名が並ぶ。
+    let mut fields = buf
+        .split(|&c| c == 0)
+        .take_while(|s| !s.is_empty())
+        .map(OsString::from_wide);
+    let Some(first) = fields.next() else {
+        return Vec::new();
+    };
+    let path = PathBuf::from(first);
+    let files: Vec<_> = fields.map(|name| path.join(name)).collect();
+    if files.is_empty() { vec![path] } else { files }
+}
+
+fn browse_replays(
+    owner: *mut c_void,
+    title: &str,
+    filter_name: &str,
+) -> Result<Vec<PathBuf>, String> {
+    use windows_sys::Win32::UI::Controls::Dialogs::{
+        CommDlgExtendedError, GetOpenFileNameW, OFN_ALLOWMULTISELECT, OFN_EXPLORER,
+        OFN_FILEMUSTEXIST, OFN_NOCHANGEDIR, OPENFILENAMEW,
+    };
+    let title = wide_nul(title);
+    let filter = wide_nul(&format!("{filter_name}\0*.rpy\0"));
+    let mut buf = vec![0u16; 32768];
+    let mut info = OPENFILENAMEW {
+        lStructSize: size_of::<OPENFILENAMEW>() as u32,
+        hwndOwner: owner,
+        lpstrTitle: title.as_ptr(),
+        lpstrFilter: filter.as_ptr(),
+        lpstrFile: buf.as_mut_ptr(),
+        nMaxFile: buf.len() as u32,
+        Flags: OFN_ALLOWMULTISELECT | OFN_EXPLORER | OFN_FILEMUSTEXIST | OFN_NOCHANGEDIR,
+        ..Default::default()
+    };
+    // SAFETY: タイトルと二重終端のフィルタは呼び出し中有効。出力用に nMaxFile 文字を確保した。
+    if unsafe { GetOpenFileNameW(&mut info) } == 0 {
+        // SAFETY: 直前の共通ダイアログのエラーを同じスレッドで取得する。
+        let code = unsafe { CommDlgExtendedError() };
+        if code != 0 {
+            return Err(format!("GetOpenFileNameW: {code:#x}"));
+        }
+        return Ok(Vec::new());
+    }
+    Ok(replay_paths(&buf))
+}
+
 /// 「フォルダーの選択」。取り消しは`Ok(None)`。
 pub fn choose_folder(owner: *mut c_void, title: &str) -> Result<Option<PathBuf>, String> {
     let _scope = ComScope::enter()?;
-    let dlg = make_dialog(title, FOS_PICKFOLDERS, None)?;
+    let Ok(dlg) = make_dialog(title, FOS_PICKFOLDERS, None) else {
+        return browse_folder(owner, title);
+    };
     if !show(&dlg, owner)? {
         return Ok(None);
     }
@@ -283,11 +366,13 @@ pub fn choose_replays(
     filter_name: &str,
 ) -> Result<Vec<PathBuf>, String> {
     let _scope = ComScope::enter()?;
-    let dlg = make_dialog(
+    let Ok(dlg) = make_dialog(
         title,
         FOS_ALLOWMULTISELECT | FOS_FILEMUSTEXIST,
         Some((filter_name, "*.rpy")),
-    )?;
+    ) else {
+        return browse_replays(owner, title, filter_name);
+    };
     if !show(&dlg, owner)? {
         return Ok(Vec::new());
     }
@@ -323,6 +408,18 @@ pub fn choose_replays(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn xp_replay_selection_handles_single_and_multiple_paths() {
+        let one = PathBuf::from(r"C:\花\a.rpy");
+        let two = PathBuf::from(r"C:\花\b c.rpy");
+        assert_eq!(replay_paths(&wide_nul("C:\\花\\a.rpy\0")), [one.clone()]);
+        assert_eq!(
+            replay_paths(&wide_nul("C:\\花\0a.rpy\0b c.rpy\0")),
+            [one, two]
+        );
+        assert!(replay_paths(&[0; 4]).is_empty());
+    }
 
     #[test]
     fn vtable_declarations_have_the_sdk_slot_count() {

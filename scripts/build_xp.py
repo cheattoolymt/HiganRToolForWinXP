@@ -1,4 +1,5 @@
 """Build and audit the x86 XP client. Run on the build PC, not on XP."""
+import argparse
 import hashlib
 import json
 import os
@@ -89,6 +90,9 @@ def notices(packages):
 
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--package", action="store_true", help="Build public release assets")
+    args = parser.parse_args()
     os.chdir(ROOT)
     CACHE.mkdir(parents=True, exist_ok=True)
     package = fetch(
@@ -106,13 +110,23 @@ def main():
     metadata = json.loads(subprocess.check_output([
         "cargo", "metadata", "--locked", "--format-version", "1", "--filter-platform", TARGET,
     ]))
-    # Keep the upstream updater disabled. Both peers use the same protocol version.
+    features = ["higanrtool_dll/dist"]
+    env = {**os.environ, "HIGAN_XP_THUNKS": str(obj)}
+    if args.package:
+        features.append("higanrtool_loader/dist")
+        # Dedicated fork build ID. Peers also compare the actual DLL fingerprint.
+        env["HIGANR_BUILD_NUMBER"] = "520390"
+    cargo_home = Path(os.environ.get("CARGO_HOME", Path.home() / ".cargo"))
+    remap = [f"--remap-path-prefix={cargo_home}=cargo", f"--remap-path-prefix={ROOT}=."]
     subprocess.run([
-        "cargo", "build", "--release", "--locked", "--target", TARGET,
-        "-p", "higanrtool_loader", "-p", "higanrtool_dll", "--features", "higanrtool_dll/dist",
-    ], env={**os.environ, "HIGAN_XP_THUNKS": str(obj)}, check=True)
+        "cargo", "--config", f"target.{TARGET}.rustflags=" + json.dumps(remap),
+        "build", "--release", "--locked", "--target", TARGET,
+        "-p", "higanrtool_loader", "-p", "higanrtool_dll", "-p", "higanrtool_replay_fix",
+        "--features", ",".join(features),
+    ], env=env, check=True)
     release = Path(metadata["target_directory"]) / TARGET / "release"
     files = {"higanrtool_loader.exe": "HiganRTool.exe", "higanrtool.dll": "HiganRTool.dll"}
+    files["replay_fix.exe"] = "HiganRTool_replay_fix.exe"
     for name in files:
         audit(release / name, exports)
     licenses = notices(metadata["packages"])
@@ -125,6 +139,9 @@ def main():
     shutil.copyfile("LICENSE", OUT / "LICENSE.txt")
     shutil.copyfile("WINDOWS-XP.md", OUT / "README-XP.txt")
     (OUT / "THIRD_PARTY_LICENSES.txt").write_text(licenses, encoding="utf-8")
+    if args.package:
+        from package_xp import package_release
+        package_release(ROOT, OUT, metadata)
     print(OUT)
 
 

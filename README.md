@@ -1,11 +1,13 @@
 # HiganRToolForWinXP
 
-> **Windows XP SP3 ～ 11 向け試験版**
-> [ビルド方法と2台での対戦手順](WINDOWS-XP.md) を先にお読みください。両方の PC で同じ互換版を使い、XP / Vista / 7 では LAN または接続コードを選びます。XP と 10 / 11 の実機間対戦は未検証です。
-> 以下は元の HiganRTool の説明です。この互換版では自動更新は無効です。リプレイ修復ツールは含みません。
+> **Windows XP SP3 ～ Windows 11 対応（x86）**
+>
+> [配布版をダウンロード](https://github.com/cheattoolymt/HiganRToolForWinXP/releases/latest) ・ [2台での対戦手順とビルド方法](https://github.com/cheattoolymt/HiganRToolForWinXP/blob/main/WINDOWS-XP.md)
+>
+> 両方の PC で同じ ZIP を展開してください。XP・Vista・7 では LAN または接続コードで対戦できます。ルーム・ランダムマッチと部屋一覧からの観戦には Windows 8 以降が必要です。
 
 <!-- zip:skip -->
-[![upstream tests](https://github.com/Mako-th/HiganRTool/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/Mako-th/HiganRTool/actions/workflows/tests.yml)
+[![Windows XP compatibility](https://github.com/cheattoolymt/HiganRToolForWinXP/actions/workflows/windows-xp.yml/badge.svg?branch=main)](https://github.com/cheattoolymt/HiganRToolForWinXP/actions/workflows/windows-xp.yml)
 
 [English](./README.en.md)
 <!-- /zip:skip -->
@@ -36,13 +38,12 @@ adonisやJu.N.Owenと同じく2人の入力を交換してゲームを同じよ�
 - **リプレイの高速・低速再生**: リプレイの再生中、Skip（Ctrl）を押している間は高速、Slow（Shift）を押している間は低速で再生できます。再生速度は`HiganRTool.ini`で指定できます。
 - **ポート開放はほぼ不要**: 相手探しにはサーバーを使いますが、接続を確立した後はプレイヤー同士で直接通信を行います。ポート開放が要るのは相手がシンメトリックNAT（→「接続できないとき」を参照）のときだけであり、ルーターがUPnPに対応していればツールが自動で開閉します。
 - **通信の暗号化**: 試合と観戦の通信は接続するたびに作る使い捨ての鍵で暗号化しています。
-- **自動更新**: 起動するたびに新しいバージョンをチェックし、あれば更新します。更新した後は変更点を表示します。
 - **キーボード2台で人間 対 人間**: Match Modeの「人間 対 人間」で、キーボード2台を1Pと2Pに分けて遊べます（→「そのほかの機能」の「キーボード2台で人間 対 人間」を参照）。
 
 
 ## 必要なもの
 
-- Windows（動作確認: Windows 11）
+- Windows XP SP3（32 ビット）以降、SSE2 対応 CPU。64 ビット版 Windows でも同じ x86 版を使用します。
 - 東方花映塚（ver.1.50a）
 - 相手と連絡を取る手段（Discordなど）
 
@@ -51,7 +52,7 @@ adonisやJu.N.Owenと同じく2人の入力を交換してゲームを同じよ�
 
 ### インストール
 
-1. [XP 互換ビルド](WINDOWS-XP.md) で作成した `build\xp\` の中身を用意します。
+1. [Releases](https://github.com/cheattoolymt/HiganRToolForWinXP/releases/latest) から `HiganRTool-v1.3.1.zip` をダウンロードします。
 2. 花映塚のフォルダの**外**に展開します（例: `C:\Games\HiganRTool\`）。
 3. `HiganRTool.exe`を起動します。初回だけ花映塚のフォルダを選ぶ画面が出るので、`th09.exe`のあるフォルダを選んでください。
 4. 花映塚が起動し、タイトル→Match Mode→「妖怪 対 妖怪」と進むと対戦用のメニューが開きます。
@@ -81,14 +82,7 @@ adonisやJu.N.Owenと同じく2人の入力を交換してゲームを同じよ�
 
 ### 更新
 
-起動するたびに更新の確認が入ります（最長約2秒、ネットに接続できなければそのまま起動）。
-新しいバージョンがあると「更新しますか？」と出ます。「はい」「いいえ」を選ぶと下記の挙動をします。
-
-- **はい**: 起動をやめ、exe・dll・READMEなどを置き換えて新しいバージョンで再起動します。置き換えや再起動に失敗したときは自動で元のバージョンに戻します。
-  - 黒いウィンドウにダウンロードの進み具合が表示されます。
-  - 新しいバージョンで最初に起動したときは`HiganRTool.ini`を新しい形に合わせて変更し、変更点を表示します。自分で変えた設定は引き継ぎます（自分で書き足したコメントは残りません）。更新が終わり、Enterを押すと花映塚を起動します。
-  - 新しいバージョンにすると困る場合、更新前のバージョンに戻せます（花映塚と`HiganRTool.exe`を閉じ、新しい`HiganRTool.exe`と`HiganRTool.dll`を別の名前に変え、`HiganRTool.exe.old`と`HiganRTool.dll.old`から`.old`を取る）。`.old`は新しいバージョンで花映塚を起動できた次の起動で削除されます。
-- **いいえ**: 今のバージョンで起動します。相手とバージョンが違うと接続できません。
+自動更新は無効です。更新するときは両方の PC で同じ配布 ZIP を新しいフォルダに展開してください。元の HiganRTool や別のビルドの DLL とは接続できません。
 
 
 ## 対戦する
@@ -161,12 +155,12 @@ adonisやJu.N.Owenと同じく2人の入力を交換してゲームを同じよ�
 3. 接続すると通知音が鳴ります（→「接続確立から対戦まで」を参照）。
 
 ホストに参加できるのは先着1人です。
-ホストが違えば、同じLANで何ペアでも同時に遊べます（実際の環境では検証していない試験的な機能です）。
+同じ LAN で複数のペアが対戦するときは、ペアごとに別の PC をホストにしてください。
 
 **注意点**
 
 - ルーターを通さずに直接つないだときは、Windowsがそのネットワークを「パブリック ネットワーク」とみなすことがあります。そのときはファイアウォールの確認で「パブリック ネットワーク」も許可してください（→「困ったとき」を参照）。
-- ルーターを通さず2台をLANケーブルで直接つなぐ場合、実際の環境では検証していませんが、自動で付く`169.254.x.x`のアドレスがホストの画面に出ると思われます。
+- 2台を LAN ケーブルで直接つなぎ、ホストに `169.254.x.x` が表示された場合は、そのアドレスとポート番号をクライアントで入力します。
 
 **VPNの仮想LAN**
 
@@ -361,7 +355,6 @@ WindowsはVPNのネットワークを「パブリック ネットワーク」と
   2人のどちらかが`0`なら観戦できません（ランダムマッチは一覧に載りません）。
 - **観戦中に中継しない**: `[spectate]`の`relay = 0`にします。
   ほかの観戦者へ中継しなくなります。自分が中継を受ける側になることはあります。
-- **自動更新を止める**: `[loader]`の`update_check = 0`にします。
 
 **`HiganRTool.ini`の書き方**
 - `[replay]`のような行が「カテゴリ」です。その下の`enable = 1`のような「キー = 値」の行が、そのカテゴリの設定です。
@@ -423,7 +416,7 @@ UTF-8以外（Shift_JIS）で保存した`HiganRTool.ini`も読み込めます�
 | | chime_volume | 通知音の音量 `0`〜`100`（既定`100`） |
 | [log] | detail | ログの量 `0`（既定、簡潔）/ `1`（詳細、不具合があった際に使用します） |
 | [loader] | game | 花映塚の`th09.exe`の場所（空のときはフォルダを選ぶウィンドウを出します） |
-| | update_check | 起動前の更新の確認と遊んでいる間の新しいバージョンの表示 `1`（既定、有効）/ `0`（無効） |
+| | update_check | この配布版では自動更新を行いません（既定値 `0`）。 |
 
 `[window]`を書かなければ今までの通り既定サイズのウィンドウで起動します。フルスクリーンでは無効です。
 
@@ -469,8 +462,7 @@ UTF-8以外（Shift_JIS）で保存した`HiganRTool.ini`も読み込めます�
   - 終わったら閉じ、閉じ損ねても1時間で切れます。
   - 期限つきを受け付けないルーターでは期限なしで頼みます。そのときにツールが落ちるとルーターに「HiganRTool」の名前の割り当てが残りますが、ツールが次の起動時に引き継いで次回終了時に消します。ルーターの設定画面から手で消してもかまいません。
   - 開いている間はそのポートに外から届きますが、認証タグの合わない通信は捨てます（→「なりすまし」を参照）。使わないときは`HiganRTool.ini`で`upnp = off`です。
-- **外への問い合わせ**: 起動するたびに更新の確認を1回行います（ルームのサーバーと配布元のGitHub）。接続するときにはSTUN（CloudflareとGoogle）へ1回ずつ問い合わせ、接続するまでは15秒ごとに聞き直します（2人とも観戦を許可した試合ではホストが試合中も聞き直します）。それ以外でメニューを開かずに遊ぶだけなら通信は行いません。
-- **更新**: 更新ファイルのハッシュ一覧には開発者の署名が付いています。署名が合わない一覧・今より古いバージョン・ハッシュ（SHA-256）が一覧と違うファイルは使いません。
+- **外への問い合わせ**: 接続するときにはSTUN（CloudflareとGoogle）へ1回ずつ問い合わせ、接続するまでは15秒ごとに聞き直します（2人とも観戦を許可した試合ではホストが試合中も聞き直します）。それ以外でメニューを開かずに遊ぶだけなら通信は行いません。
 
 
 ## 困ったとき
@@ -552,22 +544,7 @@ adonisやJu.N.Owenなどのネット対戦ツールは仕組みを参考にさ�
 
 ### ビルド
 
-前提: [Rust](https://rustup.rs/)（`rustup target add i686-pc-windows-msvc`）とVisual Studio Build Tools（リンカとして使います）。
-花映塚は32bitなので、32bit向けにビルドします（`.cargo/config.toml`で指定済みです）。
-
-```
-cargo build --release
-```
-
-`target\i686-pc-windows-msvc\release\`に`higanrtool_loader.exe`（起動用）と`higanrtool.dll`（本体）ができます。
-それぞれ`HiganRTool.exe`と`HiganRTool.dll`に名前を変えて、同じフォルダに置いてください。
-
-- 自分でビルドしたものは配布しているzipとは接続できません（接続の前にビルドの識別を比べています）。自分でビルドしたもの同士は接続できます。
-- 改変したビルドを配布するときは環境変数`HIGANR_BUILD_NUMBER`で自分のビルド番号を付けてください（→「ライセンス」と[TECHNICAL.md](TECHNICAL.md)を参照）。
-- ルームのサーバー（`src/server`）はCloudflare Workersで動いています。
-- このリポジトリではpushとプルリクエストのたびにGitHub Actionsでテストを回しています（Rustのテスト・リリースのビルド・サーバーのテスト）。
-  実機の花映塚を使う検証など一部のテストは開発用の環境だけで回しています（それらが読み込むデータはこのリポジトリに入っていません）。
-- 依存パッケージ（Rustのクレート・サーバーのnpmパッケージ・GitHub Actions）の更新はDependabotで週に1回チェックし、テストが通るのを検証してから取り込んでいます。
+[Windows XP 対応版のビルド手順](WINDOWS-XP.md)を参照してください。
 <!-- /zip:skip -->
 
 
@@ -597,7 +574,9 @@ GPL-3.0ライセンス（上海アリス幻樂団への例外つき。`LICENSE.t
 <!-- zip:skip -->
 ## 作者と配布元
 
-Mako-th
+Windows XP 対応版 [cheattoolymt](https://github.com/cheattoolymt/HiganRToolForWinXP)
+
+原作 Mako-th
 
 <https://github.com/Mako-th/HiganRTool>
 <!-- /zip:skip -->

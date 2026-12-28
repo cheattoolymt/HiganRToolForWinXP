@@ -210,6 +210,7 @@ pub fn version_res(info: &VersionInfo<'_>, version: [u16; 4]) -> Vec<u8> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Artifact {
     Bins,
+    GuiBins,
     Cdylib,
 }
 
@@ -238,6 +239,9 @@ pub fn link_xp(artifact: Artifact) -> bool {
         Artifact::Bins => {
             println!("cargo:rustc-link-arg-bins=/SUBSYSTEM:CONSOLE,5.01");
         }
+        Artifact::GuiBins => {
+            println!("cargo:rustc-link-arg-bins=/SUBSYSTEM:WINDOWS,5.01");
+        }
         Artifact::Cdylib => {
             println!("cargo:rustc-link-arg-cdylib=/SUBSYSTEM:WINDOWS,5.01");
             // XP は LoadLibrary で読み込む DLL の静的 TLS を初期化しない。
@@ -263,7 +267,7 @@ pub fn emit(info: &VersionInfo<'_>, artifact: Artifact) {
         PathBuf::from(std::env::var_os("OUT_DIR").expect("OUT_DIR が無い")).join("versioninfo.res");
     std::fs::write(&out, version_res(info, version)).expect("versioninfo.res を書けない");
     let kind = match artifact {
-        Artifact::Bins => "bins",
+        Artifact::Bins | Artifact::GuiBins => "bins",
         Artifact::Cdylib => "cdylib",
     };
     println!("cargo:rustc-link-arg-{kind}={}", out.display());

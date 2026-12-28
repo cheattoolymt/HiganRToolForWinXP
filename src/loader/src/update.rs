@@ -551,7 +551,7 @@ pub fn in_game_folder(dir: &Path) -> bool {
 /// 花映塚を起動できたことを印に残す（配布バージョンだけ）。書き込めなくても起動は止めない。
 /// ゲームのフォルダが分からなければ書かない。
 pub fn note_launched(game_dir: Option<&Path>, lang: Lang) {
-    if !this_build_is_dist() {
+    if !this_build_is_dist() || option_env!("HIGAN_XP_THUNKS").is_some() {
         return;
     }
     let Some(game_dir) = game_dir else {
@@ -1022,6 +1022,10 @@ fn with_env_start<R>(
     lang: Lang,
     f: impl FnOnce(&Start<'_>) -> R,
 ) -> Option<R> {
+    // 互換版はこのフォークから手動更新する。元の配布版には切り替えない。
+    if option_env!("HIGAN_XP_THUNKS").is_some() {
+        return None;
+    }
     let exe = std::env::current_exe().ok()?;
     let args = restart_args(std::env::args_os().skip(1));
     let ini_template = higanr_core::ini_store::dist_ini_text();
